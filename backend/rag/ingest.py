@@ -7,6 +7,7 @@ from pathlib import Path
 import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
+from pypdf import PdfReader
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,17 @@ def _chunk_text(text: str, chunk_size: int = 700, overlap: int = 120) -> list[st
     return out
 
 
+def _read_pdf_text(path: Path) -> str:
+    reader = PdfReader(str(path))
+    parts: list[str] = []
+    for page in reader.pages:
+        try:
+            parts.append(page.extract_text() or "")
+        except Exception:
+            parts.append("")
+    return "\n".join(parts)
+
+
 def build_index(
     *,
     standards_dir: Path,
@@ -44,13 +56,19 @@ def build_index(
     model = SentenceTransformer(model_name)
 
     chunks: list[Chunk] = []
+
     for p in sorted(standards_dir.glob("*.txt")):
         raw = p.read_text(encoding="utf-8", errors="ignore")
         for c in _chunk_text(raw):
             chunks.append(Chunk(source=p.name, text=c))
 
+    for p in sorted(standards_dir.glob("*.pdf")):
+        raw = _read_pdf_text(p)
+        for c in _chunk_text(raw):
+            chunks.append(Chunk(source=p.name, text=c))
+
     if not chunks:
-        raise RuntimeError(f"No .txt files found in {standards_dir}")
+        raise RuntimeError(f"No .txt or .pdf files found in {standards_dir}")
 
     texts = [c.text for c in chunks]
     emb = model.encode(texts, batch_size=32, show_progress_bar=False, normalize_embeddings=True)

@@ -17,6 +17,24 @@ function format2(n) {
   return Number.isFinite(n) ? n.toFixed(2) : '—'
 }
 
+function summarizeAiError(msg) {
+  const m = String(msg || '').trim()
+  if (!m) return ''
+  const lower = m.toLowerCase()
+
+  if (lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted')) {
+    return 'AI unavailable: quota/rate-limit exceeded'
+  }
+  if (lower.includes('api key') && lower.includes('not') && lower.includes('set')) {
+    return 'AI not configured: missing API key'
+  }
+  if (lower.includes('not found') && lower.includes('model')) {
+    return 'AI configuration issue: model not found'
+  }
+  if (m.length <= 80) return m
+  return `${m.slice(0, 80)}…`
+}
+
 function buildLinePath(points, xKey, yKey, width, height, pad = 10) {
   if (!points?.length) return ''
   const xs = points.map((p) => Number(p[xKey]))
@@ -99,6 +117,17 @@ function useAnimatedValue(target, durationMs = 650) {
 }
 
 export default function App() {
+  const [deviceMode, setDeviceMode] = useState('Ventilator')
+  const [requirementsText, setRequirementsText] = useState(
+    'Design a safe ventilator. Must alarm on high pressure, keep oxygen >= 21%, provide >= 30 min backup battery, and keep enclosure temp < 42°C.'
+  )
+
+  const [ventTidalVolume, setVentTidalVolume] = useState('500')
+  const [ventAirwayPressure, setVentAirwayPressure] = useState('25')
+  const [ventOxygen, setVentOxygen] = useState('30')
+  const [ventBatteryBackupMin, setVentBatteryBackupMin] = useState('45')
+  const [ventEnclosureTemp, setVentEnclosureTemp] = useState('35')
+
   const [standardName, setStandardName] = useState('ISO 60601')
 
   const [requiredBatteryLife, setRequiredBatteryLife] = useState('24')
@@ -117,6 +146,9 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const [designResult, setDesignResult] = useState(null)
+
+  const [showAiErrorDetails, setShowAiErrorDetails] = useState(false)
 
   const [whatIfStatus, setWhatIfStatus] = useState('')
   const [whatIfError, setWhatIfError] = useState('')
@@ -137,6 +169,16 @@ export default function App() {
   const targetFinalTemp = result?.final_temperature ?? 25
   const animBatteryLife = useAnimatedValue(targetBatteryLife)
   const animFinalTemp = useAnimatedValue(targetFinalTemp)
+
+  const ventSim = designResult?.simulation || null
+  const targetVentPressure = ventSim?.airway_pressure_cmh2o ?? 0
+  const targetVentOxygen = ventSim?.oxygen_percentage ?? 0
+  const targetVentBattery = ventSim?.battery_backup_minutes ?? 0
+  const targetVentTemp = ventSim?.enclosure_temp_c ?? 25
+  const animVentPressure = useAnimatedValue(targetVentPressure)
+  const animVentOxygen = useAnimatedValue(targetVentOxygen)
+  const animVentBattery = useAnimatedValue(targetVentBattery)
+  const animVentTemp = useAnimatedValue(targetVentTemp)
 
   useEffect(() => {
     let cancelled = false
@@ -212,6 +254,7 @@ export default function App() {
     setWhatIfError('')
     setWhatIfStatus('')
     setResult(null)
+    setDesignResult(null)
 
     if (!canRun) {
       setError('Please select battery, sensor, and MCU components.')
@@ -250,6 +293,61 @@ export default function App() {
       const data = await res.json()
       setLastBasePayload(payload)
       setResult(data)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function runDesign() {
+    setError('')
+    setWhatIfError('')
+    setWhatIfStatus('')
+    setResult(null)
+    setDesignResult(null)
+
+    const req = (requirementsText || '').trim()
+    if (!req) {
+      setError('Please enter requirements.')
+      return
+    }
+
+    const payload = {
+      device_type: 'Mechanical Ventilator (Class III)',
+      requirements: req,
+      ventilator_inputs: {
+        tidal_volume_ml: toNumber(ventTidalVolume),
+        airway_pressure_cmh2o: toNumber(ventAirwayPressure),
+        oxygen_percentage: toNumber(ventOxygen),
+        battery_backup_minutes: toNumber(ventBatteryBackupMin),
+        enclosure_temp_c: toNumber(ventEnclosureTemp)
+      }
+    }
+
+    for (const [k, v] of Object.entries(payload.ventilator_inputs)) {
+      if (typeof v === 'number' && !Number.isFinite(v)) {
+        setError(`Invalid number for ${k.replaceAll('_', ' ')}`)
+        return
+      }
+    }
+
+    setLoading(true)
+    try {
+      const res = await fetch(`${API_URL}/design`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      if (!res.ok) {
+        const txt = await res.text()
+        throw new Error(`Design request failed (${res.status}): ${txt}`)
+      }
+      const data = await res.json()
+      setDesignResult(data)
+      requestAnimationFrame(() => {
+        kpiRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -321,11 +419,73 @@ export default function App() {
       <header className="header">
         <div>
           <h1>SysDesign-AI Lite</h1>
-          <p className="sub">Digital Thermometer – Design Validation (Digital Twin)</p>
+          <p className="sub">
+            {deviceMode === 'Ventilator'
+              ? 'Mechanical Ventilator – GenAI Design Twin'
+              : 'Digital Thermometer – Design Validation (Digital Twin)'}
+          </p>
         </div>
       </header>
 
       <div className="grid">
+        <section className="card" style={{ gridColumn: '1 / -1' }}>
+          <h2>Device</h2>
+          <div className="formGrid">
+            <label>
+              <span>Device type</span>
+              <select value={deviceMode} onChange={(e) => setDeviceMode(e.target.value)}>
+                <option value="Ventilator">Mechanical Ventilator (Class III)</option>
+                <option value="Thermometer">Digital Thermometer (Legacy)</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        {deviceMode === 'Ventilator' ? (
+          <section className="card" style={{ gridColumn: '1 / -1' }}>
+            <h2>Ventilator Inputs</h2>
+            <div className="formGrid">
+              <label>
+                <span>Requirements (RAG + Gemini)</span>
+                <textarea value={requirementsText} onChange={(e) => setRequirementsText(e.target.value)} rows={5} />
+              </label>
+
+              <div className="miniGrid">
+                <label>
+                  <span>Tidal volume (mL)</span>
+                  <input value={ventTidalVolume} onChange={(e) => setVentTidalVolume(e.target.value)} />
+                </label>
+                <label>
+                  <span>Airway pressure (cmH2O)</span>
+                  <input value={ventAirwayPressure} onChange={(e) => setVentAirwayPressure(e.target.value)} />
+                </label>
+                <label>
+                  <span>Oxygen (%)</span>
+                  <input value={ventOxygen} onChange={(e) => setVentOxygen(e.target.value)} />
+                </label>
+                <label>
+                  <span>Battery backup (min)</span>
+                  <input value={ventBatteryBackupMin} onChange={(e) => setVentBatteryBackupMin(e.target.value)} />
+                </label>
+                <label>
+                  <span>Enclosure temp (°C)</span>
+                  <input value={ventEnclosureTemp} onChange={(e) => setVentEnclosureTemp(e.target.value)} />
+                </label>
+              </div>
+
+              <div className="actions">
+                <button onClick={runDesign} disabled={loading}>
+                  {loading ? 'Running…' : 'Run Ventilator Design'}
+                </button>
+              </div>
+
+              {error ? <div className="error">{error}</div> : null}
+            </div>
+          </section>
+        ) : null}
+
+        {deviceMode === 'Thermometer' ? (
+          <>
         <section className="card">
           <h2>Standard & Requirements</h2>
 
@@ -442,74 +602,231 @@ export default function App() {
 
           {error ? <div className="error">{error}</div> : null}
         </section>
+          </>
+        ) : null}
 
         <section className="card twin" style={{ gridColumn: '1 / -1' }}>
           <h2>Digital Twin Simulation</h2>
 
-          {!result ? (
-            <div className="empty">Run a simulation to see the twin update in real-time.</div>
-          ) : (
-            <div className="twinGrid">
-              <div className="twinItem">
-                <div className="twinLabel">Thermal model</div>
-                <div className="thermoWrap">
-                  {(() => {
-                    const limit = result?.standard_limits?.max_temp_limit_c
-                    const denom = Number.isFinite(limit) && limit > 0 ? limit : 1
-                    const level = clamp01(animFinalTemp / denom)
-                    const over = Number.isFinite(limit) ? animFinalTemp > limit : false
-                    return (
-                      <>
-                        <div className="thermo">
-                          <div className="thermoFill" style={{ height: `${Math.round(level * 100)}%` }} />
-                        </div>
-                        <div className="twinReadout">
-                          <div className="twinValue">{format2(animFinalTemp)} °C</div>
-                          <div className={`badge ${over ? 'bad' : 'ok'}`}>{over ? 'Over limit' : 'Within limit'}</div>
-                          <div className="twinMeta">Limit: {format2(limit)} °C</div>
-                        </div>
-                      </>
-                    )
-                  })()}
-                </div>
-              </div>
+          {deviceMode === 'Ventilator' ? (
+            !designResult ? (
+              <div className="empty">Run Ventilator Design to see the ventilator twin update in real-time.</div>
+            ) : (
+              <div className="ventTwin">
+                <div className="ventLeft">
+                  <div className="ventScreen">
+                    <div className="ventTitle">VENTILATOR</div>
+                    <div className="ventRow">
+                      <div className="ventKpi">
+                        <div className="ventKey">Paw</div>
+                        <div className="ventVal">{format2(animVentPressure)} <span>cmH2O</span></div>
+                      </div>
+                      <div className="ventKpi">
+                        <div className="ventKey">O2</div>
+                        <div className="ventVal">{format2(animVentOxygen)} <span>%</span></div>
+                      </div>
+                    </div>
+                    <div className="ventRow">
+                      <div className="ventKpi">
+                        <div className="ventKey">Backup</div>
+                        <div className="ventVal">{format2(animVentBattery)} <span>min</span></div>
+                      </div>
+                      <div className="ventKpi">
+                        <div className="ventKey">Temp</div>
+                        <div className="ventVal">{format2(animVentTemp)} <span>°C</span></div>
+                      </div>
+                    </div>
+                    <div className="ventBadges">
+                      <div className={`pill ${designResult.safety_status === 'Safe' ? 'ok' : 'bad'}`}>{designResult.safety_status}</div>
+                      <div className={`pill ${designResult.compliance_status === 'Compliant' ? 'ok' : 'bad'}`}>{designResult.compliance_status}</div>
+                      <div className={`pill ${designResult.risk_level === 'Low' ? 'ok' : 'bad'}`}>Risk {designResult.risk_level} (Score {designResult.risk_score})</div>
+                    </div>
+                  </div>
 
-              <div className="twinItem">
-                <div className="twinLabel">Power / battery model</div>
-                <div className="batteryWrap">
-                  {(() => {
-                    const req = toNumber(requiredBatteryLife)
-                    const denom = Number.isFinite(req) && req > 0 ? req : 1
-                    const pct = clamp01(animBatteryLife / denom)
-                    const low = Number.isFinite(req) ? animBatteryLife < req : false
-                    return (
-                      <>
-                        <div className="battery">
-                          <div className="batteryCap" />
-                          <div className="batteryBody">
-                            <div className={`batteryFill ${low ? 'bad' : 'ok'}`} style={{ width: `${Math.round(pct * 100)}%` }} />
-                          </div>
+                  <div className="ventTubing">
+                    <div className="tube" />
+                    <div className="lungs">
+                      <div className="lung" />
+                      <div className="lung" />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ventRight">
+                  <div className="twinItem">
+                    <div className="twinLabel">Active alarms / violations</div>
+                    {designResult.violations?.length ? (
+                      <ul className="suggestions">
+                        {designResult.violations.map((v, idx) => (
+                          <li key={idx}>{v}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="empty">No active violations.</div>
+                    )}
+                  </div>
+
+                  {designResult.ai_error ? (
+                    <div className="twinItem">
+                      <div className="twinLabel">AI status</div>
+                      <div className="aiStatus">
+                        <div className="aiStatusTop">
+                          <div className="aiStatusText">{summarizeAiError(designResult.ai_error)}</div>
+                          <button
+                            type="button"
+                            className="aiStatusToggle"
+                            onClick={() => setShowAiErrorDetails((v) => !v)}
+                          >
+                            {showAiErrorDetails ? 'Hide details' : 'Show details'}
+                          </button>
                         </div>
-                        <div className="twinReadout">
-                          <div className="twinValue">{format2(animBatteryLife)} hours</div>
-                          <div className={`badge ${low ? 'warn' : 'ok'}`}>{low ? 'Below requirement' : 'Meets requirement'}</div>
-                          <div className="twinMeta">Required: {format2(req)} hours</div>
-                        </div>
-                      </>
-                    )
-                  })()}
+                        {showAiErrorDetails ? (
+                          <div className="error aiError">{designResult.ai_error}</div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="twinItem">
+                    <div className="twinLabel">AI suggestions</div>
+                    {designResult.suggestions?.length ? (
+                      <ul className="suggestions">
+                        {designResult.suggestions.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="empty">No suggestions.</div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )
+          ) : (
+            !result ? (
+              <div className="empty">Run a simulation to see the twin update in real-time.</div>
+            ) : (
+              <div className="twinGrid">
+                <div className="twinItem">
+                  <div className="twinLabel">Thermal model</div>
+                  <div className="thermoWrap">
+                    {(() => {
+                      const limit = result?.standard_limits?.max_temp_limit_c
+                      const denom = Number.isFinite(limit) && limit > 0 ? limit : 1
+                      const level = clamp01(animFinalTemp / denom)
+                      const over = Number.isFinite(limit) ? animFinalTemp > limit : false
+                      return (
+                        <>
+                          <div className="thermo">
+                            <div className="thermoFill" style={{ height: `${Math.round(level * 100)}%` }} />
+                          </div>
+                          <div className="twinReadout">
+                            <div className="twinValue">{format2(animFinalTemp)} °C</div>
+                            <div className={`badge ${over ? 'bad' : 'ok'}`}>{over ? 'Over limit' : 'Within limit'}</div>
+                            <div className="twinMeta">Limit: {format2(limit)} °C</div>
+                          </div>
+                        </>
+                      )
+                    })()}
+                  </div>
+                </div>
+
+                <div className="twinItem">
+                  <div className="twinLabel">Power / battery model</div>
+                  <div className="batteryWrap">
+                    {(() => {
+                      const req = toNumber(requiredBatteryLife)
+                      const denom = Number.isFinite(req) && req > 0 ? req : 1
+                      const pct = clamp01(animBatteryLife / denom)
+                      const low = Number.isFinite(req) ? animBatteryLife < req : false
+                      return (
+                        <>
+                          <div className="battery">
+                            <div className="batteryCap" />
+                            <div className="batteryBody">
+                              <div
+                                className={`batteryFill ${low ? 'bad' : 'ok'}`}
+                                style={{ width: `${Math.round(pct * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div className="twinReadout">
+                            <div className="twinValue">{format2(animBatteryLife)} hours</div>
+                            <div className={`badge ${low ? 'warn' : 'ok'}`}>{low ? 'Below requirement' : 'Meets requirement'}</div>
+                            <div className="twinMeta">Required: {format2(req)} hours</div>
+                          </div>
+                        </>
+                      )
+                    })()}
+                  </div>
+                </div>
+              </div>
+            )
           )}
         </section>
 
         <section ref={kpiRef} className="card kpi" style={{ gridColumn: '1 / -1' }}>
           <h2>KPI Dashboard</h2>
 
-          {!result ? (
-            <div className="empty">Run a simulation to see results.</div>
+          {deviceMode === 'Ventilator' ? (
+            !designResult ? (
+              <div className="empty">Run Ventilator Design to see results.</div>
+            ) : (
+              <>
+                <div className="kpiGrid kpiGrid2">
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Compliance status</div>
+                    <div className={`pill ${designResult.compliance_status === 'Compliant' ? 'ok' : 'bad'}`}>{designResult.compliance_status}</div>
+                  </div>
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Safety status</div>
+                    <div className={`pill ${designResult.safety_status === 'Safe' ? 'ok' : 'bad'}`}>{designResult.safety_status}</div>
+                  </div>
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Risk</div>
+                    <div className={`pill ${designResult.risk_level === 'Low' ? 'ok' : 'bad'}`}>{designResult.risk_level} (Score {designResult.risk_score})</div>
+                  </div>
+                </div>
+
+                <div className="kpiGrid" style={{ marginTop: 10 }}>
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Airway pressure</div>
+                    <div className="kpiValue">{format2(ventSim?.airway_pressure_cmh2o)} cmH2O</div>
+                  </div>
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Oxygen</div>
+                    <div className="kpiValue">{format2(ventSim?.oxygen_percentage)} %</div>
+                  </div>
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Backup battery</div>
+                    <div className="kpiValue">{format2(ventSim?.battery_backup_minutes)} min</div>
+                  </div>
+                  <div className="kpiItem">
+                    <div className="kpiLabel">Enclosure temp</div>
+                    <div className="kpiValue">{format2(ventSim?.enclosure_temp_c)} °C</div>
+                  </div>
+
+                  <div className="kpiItem" style={{ gridColumn: '1 / -1' }}>
+                    <div className="kpiLabel">Retrieved standard clauses (top matches)</div>
+                    {designResult.retrieved_chunks?.length ? (
+                      <ul className="suggestions">
+                        {designResult.retrieved_chunks.map((c, idx) => (
+                          <li key={idx}>
+                            <span className="mono">[{c.source}]</span> {c.text}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="empty">No retrieved chunks.</div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )
           ) : (
+            !result ? (
+              <div className="empty">Run a simulation to see results.</div>
+            ) : (
             <>
               <div className="kpiGrid kpiGrid2">
                 <div className="kpiItem">
@@ -609,7 +926,7 @@ export default function App() {
                 </div>
               </div>
             </>
-          )}
+          ))}
         </section>
 
         <section className="card" style={{ gridColumn: '1 / -1' }}>

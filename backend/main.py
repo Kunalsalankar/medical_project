@@ -7,6 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from dotenv import load_dotenv
+
 from .ai.gemini_engine import generate_design
 from .rag.retriever import RetrievedChunk, retrieve_context
 from .risk_engine import RiskResult, assess_risk
@@ -22,10 +24,14 @@ from .simulation_engine import (
     run_whatif,
 )
 
+_HERE = Path(__file__).resolve().parent
+load_dotenv(_HERE.parent / ".env")
+load_dotenv(_HERE / ".env")
+
 app = FastAPI(title="SysDesign-AI Lite API")
 
 
-_COMPONENT_DB_PATH = Path(__file__).resolve().parent / "component_database.json"
+_COMPONENT_DB_PATH = _HERE / "component_database.json"
 
 
 def _load_component_db() -> dict:
@@ -159,6 +165,7 @@ class DesignResponse(BaseModel):
     retrieved_chunks: list[RetrievedChunkModel]
     retrieved_context: str
     ai_design: dict
+    ai_error: str | None = None
     simulation: dict
     violations: list[str]
     risks: list[RiskResultModel]
@@ -178,7 +185,17 @@ def get_components() -> dict:
 def design(payload: DesignRequest) -> DesignResponse:
     chunks: list[RetrievedChunk] = retrieve_context(payload.requirements, top_k=3)
     ctx = "\n\n".join([f"[{c.source}] {c.text}" for c in chunks])
-    ai = generate_design(device=payload.device_type, requirements=payload.requirements, retrieved_context=ctx)
+    ai_error: str | None = None
+    ai_data: dict = {}
+    try:
+        ai = generate_design(
+            device=payload.device_type,
+            requirements=payload.requirements,
+            retrieved_context=ctx,
+        )
+        ai_data = ai.data
+    except Exception as e:
+        ai_error = str(e)
 
     device = payload.device_type.strip().lower()
     violations: list[str] = []
@@ -234,7 +251,8 @@ def design(payload: DesignRequest) -> DesignResponse:
             RetrievedChunkModel(source=c.source, text=c.text, score=c.score) for c in chunks
         ],
         retrieved_context=ctx,
-        ai_design=ai.data,
+        ai_design=ai_data,
+        ai_error=ai_error,
         simulation=simulation,
         violations=violations,
         risks=[

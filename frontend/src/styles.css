@@ -115,6 +115,25 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
 }
 
+textarea {
+  width: 100%;
+  padding: 12px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--grid);
+  background: #ffffff;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+  outline: none;
+  resize: vertical;
+  line-height: 1.35;
+}
+
+textarea:focus {
+  border-color: rgba(14, 165, 233, 0.65);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
+}
+
 input:focus {
   border-color: rgba(14, 165, 233, 0.65);
   box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
@@ -234,6 +253,52 @@ button:disabled {
   background: rgba(239, 68, 68, 0.10);
   color: rgba(15, 23, 42, 0.92);
   white-space: pre-wrap;
+}
+
+.error.aiError {
+  max-height: 170px;
+  overflow: auto;
+  line-height: 1.35;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.aiStatus {
+  display: grid;
+  gap: 8px;
+}
+
+.aiStatusTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.aiStatusText {
+  font-size: 13px;
+  font-weight: 900;
+  color: rgba(15, 23, 42, 0.88);
+}
+
+.aiStatusToggle {
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  background: rgba(255, 255, 255, 0.9);
+  color: rgba(15, 23, 42, 0.88);
+  font-weight: 900;
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aiStatusToggle:hover {
+  background: #ffffff;
 }
 
 .statusBox {
@@ -647,6 +712,135 @@ button:disabled {
   gap: 6px;
 }
 
+.ventTwin {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.ventLeft {
+  display: grid;
+  gap: 12px;
+}
+
+.ventRight {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.ventScreen {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(15, 23, 42, 0.90) 100%);
+  padding: 14px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+}
+
+.ventTitle {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  color: rgba(226, 232, 240, 0.9);
+  margin-bottom: 12px;
+}
+
+.ventRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ventKpi {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(2, 132, 199, 0.10);
+  padding: 12px;
+}
+
+.ventKey {
+  font-size: 12px;
+  font-weight: 900;
+  color: rgba(226, 232, 240, 0.8);
+  margin-bottom: 6px;
+}
+
+.ventVal {
+  font-size: 24px;
+  font-weight: 900;
+  color: rgba(226, 232, 240, 0.98);
+}
+
+.ventVal span {
+  font-size: 12px;
+  font-weight: 900;
+  color: rgba(226, 232, 240, 0.75);
+}
+
+.ventBadges {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ventTubing {
+  border: 1px solid var(--grid);
+  border-radius: 16px;
+  background: rgba(14, 165, 233, 0.04);
+  padding: 14px;
+  position: relative;
+  min-height: 180px;
+  overflow: hidden;
+}
+
+.tube {
+  height: 16px;
+  width: 72%;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  background: linear-gradient(90deg, rgba(34, 197, 94, 0.25) 0%, rgba(14, 165, 233, 0.22) 55%, rgba(34, 197, 94, 0.22) 100%);
+  box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.18);
+}
+
+.lungs {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.lung {
+  width: 70px;
+  height: 92px;
+  border-radius: 36px 36px 26px 26px;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  background: radial-gradient(60px 60px at 50% 35%, rgba(34, 197, 94, 0.35) 0%, rgba(14, 165, 233, 0.10) 65%);
+  box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.14);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+
+.lung:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
 .twinValue {
   font-size: 18px;
   font-weight: 800;
@@ -720,5 +914,13 @@ button:disabled {
 
   .twinGrid {
     grid-template-columns: 1fr;
+  }
+
+  .ventTwin {
+    grid-template-columns: 1fr;
+  }
+
+  .error.aiError {
+    max-height: 130px;
   }
 }
