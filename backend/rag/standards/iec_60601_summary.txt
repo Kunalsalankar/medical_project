@@ -1,0 +1,8 @@
+IEC 60601 / ISO 60601-1 – Medical electrical equipment safety (summary for prototype)
+
+- Basic safety and essential performance.
+- Temperature limits for accessible surfaces.
+- Electrical safety concepts: leakage current, insulation, creepage/clearance (future scope).
+
+Prototype mapping:
+- Surface temperature limit example: 42°C.

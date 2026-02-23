@@ -1,0 +1,15 @@
+Blood pressure monitor (Class II) – prototype standard clauses (summary)
+
+1. Cuff pressure
+- Overpressure protection should prevent cuff pressure from exceeding safe limits.
+- Example limit for prototype: 300 mmHg max cuff pressure.
+
+2. Accuracy
+- Measurement accuracy should be validated against reference readings.
+- Example requirement for prototype: mean error within ±3 mmHg.
+
+3. Usability and safety
+- Clear indicators for measurement in progress, errors, and low battery.
+
+4. Backup / battery
+- Device should provide warning when battery is low.

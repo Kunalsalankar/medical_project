@@ -1,0 +1,19 @@
+Mechanical ventilator (Class III) – prototype standard clauses (summary)
+
+1. Airway pressure safety
+- High pressure alarm should trigger when airway pressure exceeds 40 cmH2O.
+- System should enter a safe state when sustained overpressure is detected.
+
+2. Oxygen delivery
+- Oxygen percentage should not be configured below 21% (room air).
+- Low oxygen delivery should trigger an alarm.
+
+3. Backup power
+- Battery backup should support a minimum of 30 minutes for safe patient transfer.
+
+4. Temperature / enclosure
+- Surface temperature should remain below 42°C for patient safety.
+
+5. Alarm logic
+- Alarms: high pressure, low oxygen, low battery, over-temperature.
+- Alarm acknowledgement should be logged.

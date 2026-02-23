@@ -1,0 +1,12 @@
+ISO 14971 – Risk management (summary for prototype)
+
+- Identify hazards and hazardous situations.
+- Estimate risk: Severity (S) × Probability (P).
+- Evaluate if risk is acceptable.
+- Implement risk controls and verify effectiveness.
+- Assess residual risk and document.
+
+Prototype mapping:
+- Severity scale: 1 (Low), 2 (Medium), 3 (High)
+- Probability scale: 1 (Unlikely), 2 (Possible), 3 (Likely)
+- Risk score: S × P, mapped to Low/Medium/High.
