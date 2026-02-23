@@ -35,6 +35,26 @@ function summarizeAiError(msg) {
   return `${m.slice(0, 80)}…`
 }
 
+function buildWavePath({ width, height, amplitude = 1, offset = 0, cycles = 2, phase = 0 }) {
+  const w = Math.max(10, Number(width) || 10)
+  const h = Math.max(10, Number(height) || 10)
+  const amp = Number.isFinite(amplitude) ? amplitude : 1
+  const off = Number.isFinite(offset) ? offset : 0
+  const c = Number.isFinite(cycles) ? cycles : 2
+  const ph = Number.isFinite(phase) ? phase : 0
+  const mid = h / 2 + off
+  const points = 64
+
+  let d = ''
+  for (let i = 0; i <= points; i += 1) {
+    const t = i / points
+    const x = t * w
+    const y = mid - Math.sin((t * Math.PI * 2 * c) + ph) * amp
+    d += `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `
+  }
+  return d.trim()
+}
+
 function buildLinePath(points, xKey, yKey, width, height, pad = 10) {
   if (!points?.length) return ''
   const xs = points.map((p) => Number(p[xKey]))
@@ -147,6 +167,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
   const [designResult, setDesignResult] = useState(null)
+  const [ventWhatIf, setVentWhatIf] = useState(null)
 
   const [showAiErrorDetails, setShowAiErrorDetails] = useState(false)
 
@@ -170,7 +191,7 @@ export default function App() {
   const animBatteryLife = useAnimatedValue(targetBatteryLife)
   const animFinalTemp = useAnimatedValue(targetFinalTemp)
 
-  const ventSim = designResult?.simulation || null
+  const ventSim = ventWhatIf?.simulation || designResult?.simulation || null
   const targetVentPressure = ventSim?.airway_pressure_cmh2o ?? 0
   const targetVentOxygen = ventSim?.oxygen_percentage ?? 0
   const targetVentBattery = ventSim?.battery_backup_minutes ?? 0
@@ -255,6 +276,7 @@ export default function App() {
     setWhatIfStatus('')
     setResult(null)
     setDesignResult(null)
+    setVentWhatIf(null)
 
     if (!canRun) {
       setError('Please select battery, sensor, and MCU components.')
@@ -306,6 +328,7 @@ export default function App() {
     setWhatIfStatus('')
     setResult(null)
     setDesignResult(null)
+    setVentWhatIf(null)
 
     const req = (requirementsText || '').trim()
     if (!req) {
@@ -359,6 +382,64 @@ export default function App() {
     setError('')
     setWhatIfError('')
     setWhatIfStatus('Starting what-if simulation…')
+
+    if (deviceMode === 'Ventilator') {
+      if (!designResult?.simulation) {
+        const msg = 'Run Ventilator Design first to establish a baseline.'
+        setError(msg)
+        setWhatIfError(msg)
+        setWhatIfStatus('')
+        return
+      }
+
+      const batteryPct = toNumber(whatIfBatteryPercent)
+      const ambientDelta = toNumber(whatIfAmbientTemp)
+      if (!Number.isFinite(batteryPct) || !Number.isFinite(ambientDelta)) {
+        const msg = 'Invalid what-if inputs.'
+        setError(msg)
+        setWhatIfError(msg)
+        setWhatIfStatus('')
+        return
+      }
+
+      const base = designResult.simulation
+
+      const pct = Math.max(0, Math.min(100, batteryPct)) / 100
+      const extraHeat = ambientDelta
+      const forcedHeat = faultOverheating ? 12 : 0
+      const temp = (Number(base.enclosure_temp_c) || 25) + extraHeat + forcedHeat
+
+      const baseBackup = Number(base.battery_backup_minutes) || 0
+      const batteryDropFactor = faultBatteryDrop ? 0.6 : 1
+      const backup = Math.max(0, baseBackup * pct * batteryDropFactor)
+
+      const baseO2 = Number(base.oxygen_percentage) || 0
+      const o2Penalty = faultSensorFailure || whatIfSensorError ? 6 : 0
+      const oxygen = Math.max(0, Math.min(100, baseO2 - o2Penalty))
+
+      const basePaw = Number(base.airway_pressure_cmh2o) || 0
+      const pawSpike = faultSensorFailure ? 4 : 0
+      const pressure = Math.max(0, basePaw + pawSpike)
+
+      const sim = {
+        airway_pressure_cmh2o: pressure,
+        oxygen_percentage: oxygen,
+        battery_backup_minutes: backup,
+        enclosure_temp_c: temp
+      }
+
+      const violations = []
+      if (pressure > 35) violations.push('High airway pressure detected (Paw > 35 cmH2O).')
+      if (oxygen < 21) violations.push('Low oxygen delivery detected (FiO2 < 21%).')
+      if (backup < 30) violations.push('Backup battery below required threshold (< 30 min).')
+      if (temp > 42) violations.push('Enclosure temperature exceeds limit (> 42°C).')
+      if (faultSensorFailure || whatIfSensorError) violations.push('Sensor fault injected (unstable readings).')
+
+      setVentWhatIf({ simulation: sim, violations })
+      setWhatIfStatus('What-if applied to Ventilator twin.')
+      return
+    }
+
     if (!lastBasePayload) {
       const msg = 'Run the main simulation first to establish a baseline.'
       setError(msg)
@@ -614,40 +695,112 @@ export default function App() {
             ) : (
               <div className="ventTwin">
                 <div className="ventLeft">
-                  <div className="ventScreen">
-                    <div className="ventTitle">VENTILATOR</div>
-                    <div className="ventRow">
-                      <div className="ventKpi">
-                        <div className="ventKey">Paw</div>
-                        <div className="ventVal">{format2(animVentPressure)} <span>cmH2O</span></div>
+                  <div className="ventDevice">
+                    <div className={`ventAlarm ${(ventWhatIf?.violations || designResult.violations)?.length ? 'bad' : 'ok'}`}>
+                      <div className="ventAlarmLeft">ALARM</div>
+                      <div className="ventAlarmMsg">
+                        {(ventWhatIf?.violations || designResult.violations)?.length
+                          ? (ventWhatIf?.violations || designResult.violations)[0]
+                          : 'No active alarms'}
                       </div>
-                      <div className="ventKpi">
-                        <div className="ventKey">O2</div>
-                        <div className="ventVal">{format2(animVentOxygen)} <span>%</span></div>
-                      </div>
-                    </div>
-                    <div className="ventRow">
-                      <div className="ventKpi">
-                        <div className="ventKey">Backup</div>
-                        <div className="ventVal">{format2(animVentBattery)} <span>min</span></div>
-                      </div>
-                      <div className="ventKpi">
-                        <div className="ventKey">Temp</div>
-                        <div className="ventVal">{format2(animVentTemp)} <span>°C</span></div>
+                      <div className="ventAlarmRight">
+                        <span className={`ventLed ${designResult.safety_status === 'Safe' ? 'ok' : 'bad'}`} />
+                        <span className={`ventLed ${designResult.compliance_status === 'Compliant' ? 'ok' : 'bad'}`} />
                       </div>
                     </div>
-                    <div className="ventBadges">
-                      <div className={`pill ${designResult.safety_status === 'Safe' ? 'ok' : 'bad'}`}>{designResult.safety_status}</div>
-                      <div className={`pill ${designResult.compliance_status === 'Compliant' ? 'ok' : 'bad'}`}>{designResult.compliance_status}</div>
-                      <div className={`pill ${designResult.risk_level === 'Low' ? 'ok' : 'bad'}`}>Risk {designResult.risk_level} (Score {designResult.risk_score})</div>
-                    </div>
-                  </div>
 
-                  <div className="ventTubing">
-                    <div className="tube" />
-                    <div className="lungs">
-                      <div className="lung" />
-                      <div className="lung" />
+                    <div className="ventBezel">
+                      <div className="ventHeader">
+                        <div className="ventBrand">MECH VENT</div>
+                        <div className="ventMode">SIM / DIGITAL TWIN</div>
+                      </div>
+
+                      <div className="ventMain">
+                        <div className="ventWavePanel">
+                          <div className="ventWaveTitle">Airway Pressure</div>
+                          <div className="ventWaveMeta">Paw {format2(animVentPressure)} cmH2O</div>
+                          <svg className="ventWave" viewBox="0 0 520 140" role="img" aria-label="Pressure waveform">
+                            <rect x="0" y="0" width="520" height="140" rx="16" className="ventWaveBg" />
+                            <path
+                              d={buildWavePath({
+                                width: 520,
+                                height: 140,
+                                amplitude: 18 + clamp01(animVentPressure / 40) * 32,
+                                cycles: 2.5,
+                                phase: performance.now() / 900
+                              })}
+                              className="ventWaveLine pressure"
+                            />
+                          </svg>
+                        </div>
+
+                        <div className="ventWavePanel">
+                          <div className="ventWaveTitle">Flow</div>
+                          <div className="ventWaveMeta">FiO2 {format2(animVentOxygen)}%</div>
+                          <svg className="ventWave" viewBox="0 0 520 140" role="img" aria-label="Flow waveform">
+                            <rect x="0" y="0" width="520" height="140" rx="16" className="ventWaveBg" />
+                            <path
+                              d={buildWavePath({
+                                width: 520,
+                                height: 140,
+                                amplitude: 12 + clamp01(animVentOxygen / 100) * 26,
+                                cycles: 3,
+                                phase: performance.now() / 820
+                              })}
+                              className="ventWaveLine flow"
+                            />
+                          </svg>
+                        </div>
+                      </div>
+
+                      <div className="ventControls">
+                        <div className="ventControlBlock">
+                          <div className="ventControlLabel">FiO2</div>
+                          <div className="ventKnob">
+                            <div
+                              className="ventKnobDot"
+                              style={{
+                                transform: `rotate(${Math.round(clamp01(animVentOxygen / 100) * 260 - 130)}deg)`
+                              }}
+                            />
+                          </div>
+                          <div className="ventControlValue">{format2(animVentOxygen)} %</div>
+                        </div>
+
+                        <div className="ventControlBlock">
+                          <div className="ventControlLabel">Paw Limit</div>
+                          <div className="ventKnob">
+                            <div
+                              className="ventKnobDot"
+                              style={{
+                                transform: `rotate(${Math.round(clamp01(animVentPressure / 60) * 260 - 130)}deg)`
+                              }}
+                            />
+                          </div>
+                          <div className="ventControlValue">{format2(animVentPressure)} cmH2O</div>
+                        </div>
+
+                        <div className="ventButtons">
+                          <div className={`ventBtn ${designResult.safety_status === 'Safe' ? 'ok' : 'bad'}`}>SAFETY</div>
+                          <div className={`ventBtn ${designResult.compliance_status === 'Compliant' ? 'ok' : 'bad'}`}>COMPLIANCE</div>
+                          <div className={`ventBtn ${designResult.risk_level === 'Low' ? 'ok' : 'bad'}`}>RISK</div>
+                        </div>
+
+                        <div className="ventFooter">
+                          <div className="ventFooterItem">
+                            <div className="ventFooterKey">Backup</div>
+                            <div className="ventFooterVal">{format2(animVentBattery)} min</div>
+                          </div>
+                          <div className="ventFooterItem">
+                            <div className="ventFooterKey">Temp</div>
+                            <div className="ventFooterVal">{format2(animVentTemp)} °C</div>
+                          </div>
+                          <div className="ventFooterItem">
+                            <div className="ventFooterKey">Mode</div>
+                            <div className="ventFooterVal">SIM</div>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -655,9 +808,9 @@ export default function App() {
                 <div className="ventRight">
                   <div className="twinItem">
                     <div className="twinLabel">Active alarms / violations</div>
-                    {designResult.violations?.length ? (
+                    {(ventWhatIf?.violations || designResult.violations)?.length ? (
                       <ul className="suggestions">
-                        {designResult.violations.map((v, idx) => (
+                        {(ventWhatIf?.violations || designResult.violations).map((v, idx) => (
                           <li key={idx}>{v}</li>
                         ))}
                       </ul>
@@ -702,66 +855,64 @@ export default function App() {
                 </div>
               </div>
             )
+          ) : !result ? (
+            <div className="empty">Run a simulation to see the twin update in real-time.</div>
           ) : (
-            !result ? (
-              <div className="empty">Run a simulation to see the twin update in real-time.</div>
-            ) : (
-              <div className="twinGrid">
-                <div className="twinItem">
-                  <div className="twinLabel">Thermal model</div>
-                  <div className="thermoWrap">
-                    {(() => {
-                      const limit = result?.standard_limits?.max_temp_limit_c
-                      const denom = Number.isFinite(limit) && limit > 0 ? limit : 1
-                      const level = clamp01(animFinalTemp / denom)
-                      const over = Number.isFinite(limit) ? animFinalTemp > limit : false
-                      return (
-                        <>
-                          <div className="thermo">
-                            <div className="thermoFill" style={{ height: `${Math.round(level * 100)}%` }} />
-                          </div>
-                          <div className="twinReadout">
-                            <div className="twinValue">{format2(animFinalTemp)} °C</div>
-                            <div className={`badge ${over ? 'bad' : 'ok'}`}>{over ? 'Over limit' : 'Within limit'}</div>
-                            <div className="twinMeta">Limit: {format2(limit)} °C</div>
-                          </div>
-                        </>
-                      )
-                    })()}
-                  </div>
-                </div>
-
-                <div className="twinItem">
-                  <div className="twinLabel">Power / battery model</div>
-                  <div className="batteryWrap">
-                    {(() => {
-                      const req = toNumber(requiredBatteryLife)
-                      const denom = Number.isFinite(req) && req > 0 ? req : 1
-                      const pct = clamp01(animBatteryLife / denom)
-                      const low = Number.isFinite(req) ? animBatteryLife < req : false
-                      return (
-                        <>
-                          <div className="battery">
-                            <div className="batteryCap" />
-                            <div className="batteryBody">
-                              <div
-                                className={`batteryFill ${low ? 'bad' : 'ok'}`}
-                                style={{ width: `${Math.round(pct * 100)}%` }}
-                              />
-                            </div>
-                          </div>
-                          <div className="twinReadout">
-                            <div className="twinValue">{format2(animBatteryLife)} hours</div>
-                            <div className={`badge ${low ? 'warn' : 'ok'}`}>{low ? 'Below requirement' : 'Meets requirement'}</div>
-                            <div className="twinMeta">Required: {format2(req)} hours</div>
-                          </div>
-                        </>
-                      )
-                    })()}
-                  </div>
+            <div className="twinGrid">
+              <div className="twinItem">
+                <div className="twinLabel">Thermal model</div>
+                <div className="thermoWrap">
+                  {(() => {
+                    const limit = result?.standard_limits?.max_temp_limit_c
+                    const denom = Number.isFinite(limit) && limit > 0 ? limit : 1
+                    const level = clamp01(animFinalTemp / denom)
+                    const over = Number.isFinite(limit) ? animFinalTemp > limit : false
+                    return (
+                      <>
+                        <div className="thermo">
+                          <div className="thermoFill" style={{ height: `${Math.round(level * 100)}%` }} />
+                        </div>
+                        <div className="twinReadout">
+                          <div className="twinValue">{format2(animFinalTemp)} °C</div>
+                          <div className={`badge ${over ? 'bad' : 'ok'}`}>{over ? 'Over limit' : 'Within limit'}</div>
+                          <div className="twinMeta">Limit: {format2(limit)} °C</div>
+                        </div>
+                      </>
+                    )
+                  })()}
                 </div>
               </div>
-            )
+
+              <div className="twinItem">
+                <div className="twinLabel">Power / battery model</div>
+                <div className="batteryWrap">
+                  {(() => {
+                    const req = toNumber(requiredBatteryLife)
+                    const denom = Number.isFinite(req) && req > 0 ? req : 1
+                    const pct = clamp01(animBatteryLife / denom)
+                    const low = Number.isFinite(req) ? animBatteryLife < req : false
+                    return (
+                      <>
+                        <div className="battery">
+                          <div className="batteryCap" />
+                          <div className="batteryBody">
+                            <div
+                              className={`batteryFill ${low ? 'bad' : 'ok'}`}
+                              style={{ width: `${Math.round(pct * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="twinReadout">
+                          <div className="twinValue">{format2(animBatteryLife)} hours</div>
+                          <div className={`badge ${low ? 'warn' : 'ok'}`}>{low ? 'Below requirement' : 'Meets requirement'}</div>
+                          <div className="twinMeta">Required: {format2(req)} hours</div>
+                        </div>
+                      </>
+                    )
+                  })()}
+                </div>
+              </div>
+            </div>
           )}
         </section>
 

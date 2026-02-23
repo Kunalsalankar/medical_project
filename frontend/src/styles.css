@@ -738,6 +738,267 @@ button:disabled {
   box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
 }
 
+.ventDevice {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.20);
+}
+
+.ventAlarm {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.92);
+  color: rgba(226, 232, 240, 0.92);
+}
+
+.ventAlarm.ok {
+  background: linear-gradient(90deg, rgba(2, 6, 23, 0.92) 0%, rgba(15, 23, 42, 0.92) 60%, rgba(2, 6, 23, 0.92) 100%);
+}
+
+.ventAlarm.bad {
+  background: linear-gradient(90deg, rgba(127, 29, 29, 0.92) 0%, rgba(15, 23, 42, 0.92) 55%, rgba(127, 29, 29, 0.92) 100%);
+}
+
+.ventAlarmLeft {
+  font-size: 12px;
+  font-weight: 950;
+  letter-spacing: 1.2px;
+}
+
+.ventAlarmMsg {
+  font-size: 12px;
+  font-weight: 850;
+  opacity: 0.95;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ventAlarmRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ventLed {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 232, 240, 0.25);
+  background: rgba(148, 163, 184, 0.35);
+  box-shadow: inset 0 0 0 2px rgba(2, 6, 23, 0.55);
+}
+
+.ventLed.ok {
+  background: rgba(34, 197, 94, 0.85);
+}
+
+.ventLed.bad {
+  background: rgba(239, 68, 68, 0.85);
+}
+
+.ventBezel {
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.ventHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: rgba(226, 232, 240, 0.92);
+}
+
+.ventBrand {
+  font-size: 13px;
+  font-weight: 950;
+  letter-spacing: 1.2px;
+}
+
+.ventMode {
+  font-size: 12px;
+  font-weight: 850;
+  opacity: 0.8;
+}
+
+.ventMain {
+  display: grid;
+  gap: 12px;
+}
+
+.ventWavePanel {
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(2, 6, 23, 0.55);
+}
+
+.ventWaveTitle {
+  font-size: 12px;
+  font-weight: 950;
+  color: rgba(226, 232, 240, 0.92);
+}
+
+.ventWaveMeta {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 850;
+  color: rgba(148, 163, 184, 0.95);
+}
+
+.ventWave {
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+}
+
+.ventWaveBg {
+  fill: rgba(15, 23, 42, 0.92);
+  stroke: rgba(148, 163, 184, 0.18);
+  stroke-width: 1;
+}
+
+.ventWaveLine {
+  fill: none;
+  stroke-width: 3;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.25));
+}
+
+.ventWaveLine.pressure {
+  stroke: rgba(34, 197, 94, 0.95);
+}
+
+.ventWaveLine.flow {
+  stroke: rgba(14, 165, 233, 0.95);
+}
+
+.ventControls {
+  border-radius: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(2, 6, 23, 0.42);
+  padding: 12px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ventControlBlock {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.ventControlLabel {
+  font-size: 12px;
+  font-weight: 950;
+  color: rgba(226, 232, 240, 0.88);
+}
+
+.ventControlValue {
+  font-size: 12px;
+  font-weight: 900;
+  color: rgba(148, 163, 184, 0.95);
+}
+
+.ventKnob {
+  width: 66px;
+  height: 66px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: radial-gradient(circle at 35% 35%, rgba(226, 232, 240, 0.22) 0%, rgba(15, 23, 42, 0.95) 65%);
+  position: relative;
+  box-shadow: inset 0 0 0 6px rgba(2, 6, 23, 0.45);
+}
+
+.ventKnobDot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 22px;
+  transform-origin: 50% calc(100% - 3px);
+  transform: translate(-50%, -50%) rotate(0deg);
+}
+
+.ventKnobDot::before {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.95);
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+}
+
+.ventButtons {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.ventBtn {
+  text-align: center;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  background: rgba(15, 23, 42, 0.58);
+  color: rgba(226, 232, 240, 0.9);
+  font-weight: 950;
+  letter-spacing: 0.8px;
+  font-size: 12px;
+}
+
+.ventBtn.ok {
+  border-color: rgba(34, 197, 94, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.18);
+}
+
+.ventBtn.bad {
+  border-color: rgba(239, 68, 68, 0.30);
+  box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.18);
+}
+
+.ventFooter {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+.ventFooterItem {
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.42);
+  padding: 10px;
+}
+
+.ventFooterKey {
+  font-size: 11px;
+  font-weight: 950;
+  letter-spacing: 0.9px;
+  color: rgba(148, 163, 184, 0.95);
+}
+
+.ventFooterVal {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 950;
+  color: rgba(226, 232, 240, 0.92);
+}
+
 .ventTitle {
   font-size: 12px;
   font-weight: 900;
@@ -917,6 +1178,14 @@ button:disabled {
   }
 
   .ventTwin {
+    grid-template-columns: 1fr;
+  }
+
+  .ventControls {
+    grid-template-columns: 1fr;
+  }
+
+  .ventFooter {
     grid-template-columns: 1fr;
   }
 
